@@ -1,0 +1,217 @@
+### Pinion Voting API - HTTP Tests
+### Use with VS Code REST Client extension
+### Base URL: http://localhost:5170
+
+@baseUrl = http://localhost:5170
+@token = YOUR_JWT_TOKEN_HERE
+
+### ========================================
+### STEP 1: Get JWT Token First
+### ========================================
+### Open this URL in browser and login with Google:
+### https://pinioniam6846.ciamlogin.com/Pinioniam6846.onmicrosoft.com/oauth2/v2.0/authorize?client_id=4e6d31ea-9f6d-4acc-97f3-e97c1332dcec&response_type=id_token&redirect_uri=http://localhost:3000/auth/callback&scope=openid%20profile%20email&response_mode=fragment&nonce=test123&state=test456
+### 
+### Copy the id_token from redirect URL and paste above in @token variable
+
+### ========================================
+### Test 1: Health Check (No Auth Required)
+### ========================================
+GET {{baseUrl}}/swagger/index.html
+
+### ========================================
+### Test 2: Get Current User Info (Creates User)
+### Expected: 200 OK with user data
+### First user becomes Admin automatically
+### ========================================
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### ========================================
+### Test 3: List All Bills
+### Expected: 200 OK with 4 bills
+### ========================================
+GET {{baseUrl}}/api/voting/bills
+Authorization: Bearer {{token}}
+
+### ========================================
+### Test 4: Check If User Has Voted on Bill 1
+### Expected: {"hasVoted": false} initially
+### ========================================
+GET {{baseUrl}}/api/voting/bills/1/has-voted
+Authorization: Bearer {{token}}
+
+### ========================================
+### Test 5: Cast Vote on Bill 1 (Yes)
+### Expected: 200 OK - "Vote cast successfully"
+### ========================================
+POST {{baseUrl}}/api/voting/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "billId": 1,
+  "optionId": 1
+}
+
+### ========================================
+### Test 6: Check If User Has Voted (After Voting)
+### Expected: {"hasVoted": true}
+### ========================================
+GET {{baseUrl}}/api/voting/bills/1/has-voted
+Authorization: Bearer {{token}}
+
+### ========================================
+### Test 7: Get Vote Results for Bill 1
+### Expected: 200 OK with vote counts
+### ========================================
+GET {{baseUrl}}/api/voting/bills/1/results
+Authorization: Bearer {{token}}
+
+### ========================================
+### Test 8: Change Vote to "No" (Vote Update)
+### Expected: 200 OK - Vote updated
+### ========================================
+POST {{baseUrl}}/api/voting/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "billId": 1,
+  "optionId": 2
+}
+
+### ========================================
+### Test 9: Vote on Bill 2 (Climate Act)
+### ========================================
+POST {{baseUrl}}/api/voting/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "billId": 2,
+  "optionId": 1
+}
+
+### ========================================
+### Test 10: Get Results for Bill 2
+### ========================================
+GET {{baseUrl}}/api/voting/bills/2/results
+Authorization: Bearer {{token}}
+
+### ========================================
+### Test 11: Vote on Bill 3 (Healthcare)
+### ========================================
+POST {{baseUrl}}/api/voting/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "billId": 3,
+  "optionId": 3
+}
+
+### ========================================
+### Test 12: Vote on Bill 4 (Education)
+### ========================================
+POST {{baseUrl}}/api/voting/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "billId": 4,
+  "optionId": 1
+}
+
+### ========================================
+### Admin Tests (Requires Admin Role)
+### ========================================
+
+### Test 13: Assign Role to User (Admin Only)
+### Replace USER_GUID with actual UserId from Test 2 response
+### ========================================
+POST {{baseUrl}}/api/admin/assign-role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "userId": "USER_GUID_HERE",
+  "role": "GovernmentWorker"
+}
+
+### ========================================
+### Error Scenario Tests
+### ========================================
+
+### Test 14: Access Without Token (401 Unauthorized)
+### Expected: 401 Unauthorized
+### ========================================
+GET {{baseUrl}}/api/voting/bills
+
+### Test 15: Invalid Bill ID
+### Expected: 400 Bad Request
+### ========================================
+POST {{baseUrl}}/api/voting/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "billId": 999,
+  "optionId": 1
+}
+
+### Test 16: Invalid Option ID
+### Expected: 400 Bad Request
+### ========================================
+POST {{baseUrl}}/api/voting/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "billId": 1,
+  "optionId": 999
+}
+
+### Test 17: Invalid Role Assignment (Non-Admin)
+### Use a token from second user (non-admin)
+### Expected: 403 Forbidden
+### ========================================
+# Requires second user token
+# POST {{baseUrl}}/api/admin/assign-role
+# Authorization: Bearer SECOND_USER_TOKEN
+# Content-Type: application/json
+# 
+# {
+#   "userId": "SOME_GUID",
+#   "role": "Admin"
+# }
+
+### ========================================
+### Database Verification Queries
+### Run these in SQLite CLI
+### ========================================
+### sqlite3 pinion-voting.db
+### 
+### -- Check all bills
+### SELECT * FROM Bills;
+### 
+### -- Check bill options
+### SELECT * FROM BillOptions;
+### 
+### -- Check users
+### SELECT UserId, Email, DisplayName, IdentityProvider FROM Users;
+### 
+### -- Check user roles
+### SELECT u.Email, ur.Role FROM Users u JOIN UserRoles ur ON u.UserId = ur.UserId;
+### 
+### -- Check votes (ANONYMOUS - no UserId)
+### SELECT VoteId, BillId, OptionId, VoteHash, VotedAt FROM Votes;
+### 
+### -- Get vote results for Bill 1
+### SELECT 
+###   bo.OptionText,
+###   COUNT(v.VoteId) as VoteCount
+### FROM BillOptions bo
+### LEFT JOIN Votes v ON bo.OptionId = v.OptionId
+### WHERE bo.BillId = 1
+### GROUP BY bo.OptionId, bo.OptionText
+### ORDER BY bo.DisplayOrder;
