@@ -112,4 +112,60 @@ public class UserService : IUserService
         return await _context.UserRoles
             .AnyAsync(ur => ur.UserId == userId && ur.Role == "Admin");
     }
+
+    public async Task<User?> GetUserByIdAsync(Guid userId)
+    {
+        return await _context.Users
+            .Include(u => u.UserRoles)
+            .FirstOrDefaultAsync(u => u.UserId == userId);
+    }
+
+    public async Task<IEnumerable<User>> GetAllUsersAsync()
+    {
+        return await _context.Users
+            .Include(u => u.UserRoles)
+            .OrderByDescending(u => u.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<bool> RemoveRoleAsync(Guid userId, string role)
+    {
+        var userRole = await _context.UserRoles
+            .FirstOrDefaultAsync(ur => ur.UserId == userId && ur.Role == role);
+
+        if (userRole == null)
+        {
+            _logger.LogWarning("Role {Role} not found for user {UserId}", role, userId);
+            return false;
+        }
+
+        _context.UserRoles.Remove(userRole);
+        await _context.SaveChangesAsync();
+
+        _logger.LogInformation("Role {Role} removed from user {UserId}", role, userId);
+        return true;
+    }
+
+    public async Task<bool> DeleteUserAsync(Guid userId)
+    {
+        var user = await _context.Users
+            .Include(u => u.UserRoles)
+            .FirstOrDefaultAsync(u => u.UserId == userId);
+
+        if (user == null)
+        {
+            _logger.LogWarning("User {UserId} not found for deletion", userId);
+            return false;
+        }
+
+        // Remove all user roles first
+        _context.UserRoles.RemoveRange(user.UserRoles);
+
+        // Remove user
+        _context.Users.Remove(user);
+        await _context.SaveChangesAsync();
+
+        _logger.LogInformation("User {UserId} ({Email}) deleted", userId, user.Email);
+        return true;
+    }
 }
